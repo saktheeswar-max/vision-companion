@@ -1,0 +1,31 @@
+# Environments & caches
+.venv/
+.cache/
+/tools/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Secrets & local data
+.env
+data/
+models/*.onnx
+models/*.bin
+*.npz
+*.db
+*.db-wal
+*.db-shm
+google_credentials.json
+google_token.json
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Android build outputs
+mobile_android/.gradle/
+mobile_android/build/
+mobile_android/app/build/
+mobile_android/local.properties

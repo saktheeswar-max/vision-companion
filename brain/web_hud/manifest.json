@@ -1,0 +1,10 @@
+{
+  "name": "VISION — Personal Companion",
+  "short_name": "VISION",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#040810",
+  "theme_color": "#071220",
+  "orientation": "portrait-primary",
+  "description": "Tony Stark-style AI personal companion HUD for Samsung S23 Ultra & Laptop."
+}

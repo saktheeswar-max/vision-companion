@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>VISION // Mark LXXXV Spatial Interface</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=5" />
+</head>
+<body data-state="standby">
+  <canvas id="ambientCanvas" aria-hidden="true"></canvas>
+  <div class="aurora-layer" aria-hidden="true"></div>
+  <div class="focus-blur-scrim" aria-hidden="true"></div>
+
+  <div class="hud-app">
+    <!-- Top Spatial Glass Command Bar -->
+    <header class="topbar glass-panel">
+      <div class="brand-group">
+        <div class="emblem" aria-hidden="true">
+          <span class="emblem-core"></span>
+        </div>
+        <div>
+          <div class="brand-title">VISION</div>
+          <div class="brand-meta">MARK LXXXV &middot; NEURAL COMPANION</div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <span class="status-pill" id="brainBadge"><span class="dot"></span><span>BRAIN: SYNC</span></span>
+        <span class="status-pill" id="laptopBadge"><span class="dot"></span><span>LAPTOP: --</span></span>
+        <span class="status-pill" id="driveBadge"><span class="dot"></span><span>DRIVE: --</span></span>
+        <span class="status-pill mono" id="memBadge">MEM 0</span>
+        <span class="clock mono" id="liveClock">--:--:--</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="pill-btn accent-gold" id="testVoiceBtn" title="Preview VISION neural voice">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>Test Voice</span>
+        </button>
+        <button class="pill-btn accent-cyan" id="setupToggleBtn" title="Configure API Keys & Setup">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          <span>API &amp; Setup</span>
+        </button>
+        <button class="icon-btn" id="drawerToggle" title="Open Neural Vault">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Column Spatial Workspace -->
+    <main class="workspace">
+      <!-- Left Wing: Live Telemetry & Connected Nodes -->
+      <aside class="wing wing-left">
+        <section class="card glass-panel">
+          <div class="card-head">
+            <span class="card-title">SYSTEM TELEMETRY</span>
+            <span class="card-sub mono" id="uptimeLabel">0s</span>
+          </div>
+          <div class="gauges-grid">
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 92 92">
+                <circle class="gauge-track" cx="46" cy="46" r="38" />
+                <circle class="gauge-fill cyan" id="cpuRing" cx="46" cy="46" r="38" />
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-val mono" id="cpuVal">--</div>
+                <div class="gauge-lbl">CPU</div>
+              </div>
+            </div>
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 92 92">
+                <circle class="gauge-track" cx="46" cy="46" r="38" />
+                <circle class="gauge-fill amber" id="ramRing" cx="46" cy="46" r="38" />
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-val mono" id="ramVal">--</div>
+                <div class="gauge-lbl">RAM</div>
+              </div>
+            </div>
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 92 92">
+                <circle class="gauge-track" cx="46" cy="46" r="38" />
+                <circle class="gauge-fill emerald" id="battRing" cx="46" cy="46" r="38" />
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-val mono" id="battVal">--</div>
+                <div class="gauge-lbl">PWR</div>
+              </div>
+            </div>
+          </div>
+          <div class="telemetry-foot mono" id="ramDetail">Awaiting laptop telemetry...</div>
+        </section>
+
+        <section class="card glass-panel">
+          <div class="card-head">
+            <span class="card-title">DEVICE MATRIX</span>
+            <span class="card-sub mono">MESH</span>
+          </div>
+          <div class="node-list">
+            <div class="node-row" id="nodeLaptop">
+              <div>
+                <div class="node-name">Windows Laptop</div>
+                <div class="node-desc">Acrylic HUD &amp; Local Control</div>
+              </div>
+              <span class="node-state">OFFLINE</span>
+            </div>
+            <div class="node-row online">
+              <div>
+                <div class="node-name">Samsung S23 Ultra</div>
+                <div class="node-desc">Web HUD / Native APK Bridge</div>
+              </div>
+              <span class="node-state">READY</span>
+            </div>
+            <div class="node-row" id="nodeDrive">
+              <div>
+                <div class="node-name">Google Drive Vault</div>
+                <div class="node-desc">5TB Cloud Archive &amp; Backup</div>
+              </div>
+              <span class="node-state">SETUP</span>
+            </div>
+            <div class="node-row" id="nodeVoice">
+              <div>
+                <div class="node-name">Voiceprint Lock</div>
+                <div class="node-desc">Owner Biometric Gate</div>
+              </div>
+              <span class="node-state">PENDING</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card glass-panel wave-card">
+          <div class="card-head">
+            <span class="card-title">ACOUSTIC SPECTRUM</span>
+            <span class="card-sub mono" id="freqLabel">STANDBY</span>
+          </div>
+          <canvas id="waveCanvas" width="320" height="72"></canvas>
+        </section>
+      </aside>
+
+      <!-- Center Stage: Volumetric 3D Core + Stream + Command Dock -->
+      <section class="center-stage">
+        <div class="orb-viewport" id="orbViewport">
+          <canvas id="coreCanvas"></canvas>
+          <div class="orb-hud-ring-meta">
+            <div class="state-chip" id="stateLabel">STANDBY</div>
+            <div class="substate mono" id="subStateLabel">CORE NOMINAL &middot; AWAITING COMMAND</div>
+          </div>
+        </div>
+
+        <div class="transcript-panel glass-panel" id="transcriptPanel">
+          <div class="transcript-stream" id="transcriptStream">
+            <div class="msg-bubble assistant">
+              <div class="msg-meta"><span>VISION</span><span class="mono">SYSTEM INIT</span></div>
+              <div class="msg-body">Good evening. Mark LXXXV spatial interface online. Tap <strong>API &amp; Setup</strong> to activate your Gemini 3.5 neural core, or tap <strong>Test Voice</strong> to preview audio sync.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="command-dock glass-panel">
+          <button class="mic-orb" id="micBtn" title="Speak to VISION">
+            <span class="mic-glow"></span>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+
+          <form id="chatForm" class="dock-form">
+            <input
+              type="text"
+              id="chatInput"
+              placeholder="Speak or ask VISION about projects, memory, 5TB Drive, or laptop..."
+              autocomplete="off"
+            />
+            <button type="submit" class="dock-send" aria-label="Send">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </form>
+        </div>
+
+        <div class="quick-chips">
+          <button class="chip" data-prompt="laptop status">System Status</button>
+          <button class="chip" data-prompt="list reminders">Pending Reminders</button>
+          <button class="chip" data-prompt="search projects">Scan Projects</button>
+          <button class="chip" data-prompt="remember my main phone is Samsung S23 Ultra">Save S23 Fact</button>
+        </div>
+      </section>
+
+      <!-- Right Wing: Readiness, Protocols & Memory Snapshot -->
+      <aside class="wing wing-right">
+        <section class="card glass-panel readiness-card">
+          <div class="card-head">
+            <span class="card-title">SYSTEM READINESS</span>
+            <span class="card-sub mono" id="readinessScore">1 / 3</span>
+          </div>
+          <div class="checklist">
+            <div class="check-item" id="checkGemini">
+              <span class="check-dot"></span>
+              <div class="check-text">
+                <strong>Gemini API Core</strong>
+                <small id="checkGeminiSub">Add free key for full reasoning</small>
+              </div>
+            </div>
+            <div class="check-item" id="checkDrive">
+              <span class="check-dot"></span>
+              <div class="check-text">
+                <strong>5TB Google Drive</strong>
+                <small id="checkDriveSub">Optional OAuth vault link</small>
+              </div>
+            </div>
+            <div class="check-item" id="checkVoice">
+              <span class="check-dot"></span>
+              <div class="check-text">
+                <strong>Voiceprint Lock</strong>
+                <small id="checkVoiceSub">Run enroll_voice.py (~25s)</small>
+              </div>
+            </div>
+          </div>
+          <button class="cta-btn" id="openSetupCta">Configure Gemini API Key &rarr;</button>
+        </section>
+
+        <section class="card glass-panel">
+          <div class="card-head">
+            <span class="card-title">QUICK PROTOCOLS</span>
+            <span class="card-sub mono">EXEC</span>
+          </div>
+          <div class="protocol-grid">
+            <button class="proto-btn" data-prompt="laptop status">Diagnostics</button>
+            <button class="proto-btn" id="protoVoiceBtn">Voice Check</button>
+            <button class="proto-btn" id="protoBackupBtn">Drive Backup</button>
+            <button class="proto-btn" data-prompt="open vscode">Open VS Code</button>
+          </div>
+        </section>
+
+        <section class="card glass-panel vault-preview">
+          <div class="card-head">
+            <span class="card-title">NEURAL MEMORY</span>
+            <button class="text-link" id="openVaultLink">View All</button>
+          </div>
+          <ul class="mini-vault-list" id="previewFactsList">
+            <li class="muted">No stored facts yet. Say "remember ..." to save permanently.</li>
+          </ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Neural Vault Side Drawer -->
+  <aside class="drawer glass-panel" id="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2>NEURAL VAULT</h2>
+        <div class="card-sub mono">LONG-TERM MEMORY &amp; LOGS</div>
+      </div>
+      <button class="icon-btn" id="drawerClose" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-actions">
+      <button class="pill-btn accent-cyan" id="refreshVaultBtn">Refresh</button>
+      <button class="pill-btn accent-gold" id="backupDriveBtn">Backup to Drive</button>
+    </div>
+    <div class="drawer-section">
+      <h3>AUTH TOKEN (REMOTE / CLOUD RUN)</h3>
+      <input type="password" id="tokenInput" class="glass-input" placeholder="VISION_AUTH_TOKEN (optional locally)" />
+    </div>
+    <div class="drawer-section">
+      <h3>STORED PERSONAL FACTS</h3>
+      <ul id="factsList" class="vault-list"><li class="muted">No facts yet.</li></ul>
+    </div>
+    <div class="drawer-section">
+      <h3>PENDING REMINDERS</h3>
+      <ul id="remindersList" class="vault-list"><li class="muted">No reminders yet.</li></ul>
+    </div>
+    <div class="drawer-section">
+      <h3>ACTIVITY LOG</h3>
+      <ul id="logList" class="vault-list"></ul>
+    </div>
+  </aside>
+
+  <!-- API Keys & Setup Modal -->
+  <div class="modal-backdrop" id="setupModal" aria-hidden="true">
+    <div class="modal-card glass-panel">
+      <div class="modal-head">
+        <div>
+          <h2>API KEYS &amp; LIVE SETUP</h2>
+          <p class="modal-sub">Connect Gemini directly here — saves securely to <code>D:\Vision-personal companion\.env</code> with zero restart required.</p>
+        </div>
+        <button class="icon-btn" id="setupCloseBtn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="steps-banner">
+        <div><strong>1.</strong> Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a> &amp; sign in.</div>
+        <div><strong>2.</strong> Click <strong>Create API key</strong> (free tier included) and copy it (starts with <code>AIza...</code>).</div>
+        <div><strong>3.</strong> Paste below &amp; click <strong>Save &amp; Activate Live</strong>.</div>
+      </div>
+
+      <form id="setupForm" class="setup-form">
+        <label class="field">
+          <span>Gemini API Key <em id="maskedKeyBadge" class="mono"></em></span>
+          <input type="password" id="geminiKeyInput" class="glass-input" placeholder="Paste AIza... key here (leave blank to keep existing)" autocomplete="off" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Gemini Model</span>
+            <select id="geminiModelSelect" class="glass-input">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fastest for Voice — High Free Quota)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Fast + Smart — Minimal Thinking)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Latest Preview)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Call Me</span>
+            <input type="text" id="userNameInput" class="glass-input" placeholder="Sir" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Laptop Project Folders to Index (comma-separated)</span>
+          <input type="text" id="projectDirsInput" class="glass-input" placeholder="D:\Mathlab works, D:\Projects" />
+        </label>
+
+        <div class="drive-note" id="phoneUrlBox">
+          <strong>Samsung S23 Ultra Live URL:</strong>
+          <div class="mono" id="phoneHttpsUrl" style="margin-top:4px;word-break:break-all;color:#38e2ff;">Checking tunnel...</div>
+          <div class="mono" id="phoneLanUrl" style="margin-top:2px;font-size:0.68rem;opacity:0.75;"></div>
+        </div>
+
+        <div class="drive-note">
+          <strong>5TB Google Drive Vault (Optional):</strong> In Google Cloud Console, enable <em>Google Drive API</em>, create an <em>OAuth Desktop Client</em>, and save the JSON as <code>D:\Vision-personal companion\data\google_credentials.json</code>.
+        </div>
+
+        <div class="modal-footer">
+          <div class="save-feedback mono" id="setupFeedback"></div>
+          <button type="submit" class="cta-btn inline">Save &amp; Activate Live</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="/app.js?v=5"></script>
+</body>
+</html>
