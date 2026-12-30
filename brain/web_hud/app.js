@@ -105,7 +105,27 @@
     freqLabel.textContent = next.toUpperCase();
   }
 
-  function appendMessage(role, text, tag = "") {
+  let lastUserMsg = "";
+
+  async function sendFeedback(userMsg, replyText, reward, correction = "", btnEl = null) {
+    try {
+      const res = await fetch("/api/learning/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ user_msg: userMsg, assistant_reply: replyText, reward, correction }),
+      });
+      if (res.ok) {
+        if (btnEl) btnEl.classList.add("active");
+        showToast(reward > 0 ? "RL Policy Reinforced (+1)" : "RL Correction Saved (-1)");
+        refreshVault();
+      }
+    } catch {
+      showToast("Failed to save feedback.");
+    }
+  }
+
+  function appendMessage(role, text, tag = "", clientActions = []) {
+    if (role === "user") lastUserMsg = text;
     const bubble = document.createElement("div");
     bubble.className = `msg-bubble ${role}`;
     const meta = document.createElement("div");
@@ -116,6 +136,60 @@
     body.textContent = text;
     bubble.appendChild(meta);
     bubble.appendChild(body);
+
+    // Clickable Phone Action Cards (Call / WhatsApp deep links for S23 Ultra)
+    if (Array.isArray(clientActions) && clientActions.length > 0) {
+      const actRow = document.createElement("div");
+      actRow.className = "msg-actions";
+      clientActions.forEach((act) => {
+        if (!act || !act.href) return;
+        const a = document.createElement("a");
+        a.className = "action-card-btn";
+        a.href = act.href;
+        a.target = act.href.startsWith("tel:") ? "_self" : "_blank";
+        a.rel = "noopener";
+        a.textContent = (act.type === "call" ? "📞 " : "💬 ") + (act.label || "Open Action");
+        actRow.appendChild(a);
+      });
+      bubble.appendChild(actRow);
+    }
+
+    // RL 👍 / 👎 / Teach feedback buttons under every VISION message
+    if (role === "assistant" && tag !== "SYSTEM INIT") {
+      const fbRow = document.createElement("div");
+      fbRow.className = "msg-feedback";
+      const uCopy = lastUserMsg;
+
+      const upBtn = document.createElement("button");
+      upBtn.className = "fb-btn";
+      upBtn.type = "button";
+      upBtn.textContent = "👍";
+      upBtn.title = "Good answer (reward +1)";
+      upBtn.addEventListener("click", () => sendFeedback(uCopy, text, 1.0, "", upBtn));
+
+      const downBtn = document.createElement("button");
+      downBtn.className = "fb-btn";
+      downBtn.type = "button";
+      downBtn.textContent = "👎";
+      downBtn.title = "Needs improvement (reward -1)";
+      downBtn.addEventListener("click", () => sendFeedback(uCopy, text, -1.0, "", downBtn));
+
+      const teachBtn = document.createElement("button");
+      teachBtn.className = "fb-btn";
+      teachBtn.type = "button";
+      teachBtn.textContent = "Teach";
+      teachBtn.title = "Tell VISION how to improve next time";
+      teachBtn.addEventListener("click", () => {
+        const corr = window.prompt("How should VISION respond next time?");
+        if (corr && corr.trim()) sendFeedback(uCopy, text, -0.8, corr.trim(), teachBtn);
+      });
+
+      fbRow.appendChild(upBtn);
+      fbRow.appendChild(downBtn);
+      fbRow.appendChild(teachBtn);
+      bubble.appendChild(fbRow);
+    }
+
     transcriptStream.appendChild(bubble);
     while (transcriptStream.children.length > 24) {
       transcriptStream.removeChild(transcriptStream.firstChild);
@@ -226,9 +300,10 @@
 
   async function refreshVault() {
     try {
-      const [fRes, rRes] = await Promise.all([
+      const [fRes, rRes, lRes] = await Promise.all([
         fetch("/api/memory/facts", { headers: authHeaders() }),
         fetch("/api/memory/reminders", { headers: authHeaders() }),
+        fetch("/api/learning/summary", { headers: authHeaders() }),
       ]);
       if (fRes.ok) {
         const { facts } = await fRes.json();
@@ -260,7 +335,53 @@
           });
         }
       }
+      if (lRes && lRes.ok) {
+        const ls = await lRes.json();
+        const rlBox = $("rlPolicyBox");
+        const slangEl = $("slangList");
+        if (rlBox && ls.active_policy) {
+          const p = ls.active_policy;
+          rlBox.innerHTML = `<li>Tone: <strong>${p.tone}</strong> &middot; Length: <strong>${p.length}</strong><br><span class="muted">Feedback: ${ls.feedback_count || 0} &middot; Avg Reward: ${ls.avg_reward || 0}</span></li>`;
+        }
+        if (slangEl) {
+          slangEl.innerHTML = "";
+          if (!ls.slang || !ls.slang.length) {
+            slangEl.innerHTML = '<li class="muted">No slang learned yet. Add one above or say "when I say X I mean Y".</li>';
+          } else {
+            ls.slang.slice(0, 15).forEach((s) => {
+              const li = document.createElement("li");
+              li.textContent = `"${s.phrase}" → ${s.meaning}`;
+              slangEl.appendChild(li);
+            });
+          }
+        }
+      }
     } catch {}
+  }
+
+  const slangForm = $("slangForm");
+  if (slangForm) {
+    slangForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const phrase = ($("slangPhraseInput").value || "").trim();
+      const meaning = ($("slangMeaningInput").value || "").trim();
+      if (!phrase || !meaning) return;
+      try {
+        const res = await fetch("/api/learning/slang", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ phrase, meaning, context: "user_taught" }),
+        });
+        if (res.ok) {
+          $("slangPhraseInput").value = "";
+          $("slangMeaningInput").value = "";
+          showToast(`Learned slang: "${phrase}"`);
+          refreshVault();
+        }
+      } catch {
+        showToast("Failed to save slang.");
+      }
+    });
   }
 
   // Unlock Web Audio synchronously inside user gestures (Chrome/Edge/S23 Ultra autoplay policy)
@@ -278,7 +399,53 @@
       src.buffer = silent;
       src.connect(audioCtx.destination);
       src.start(0);
+      if (lRes && lRes.ok) {
+        const ls = await lRes.json();
+        const rlBox = $("rlPolicyBox");
+        const slangEl = $("slangList");
+        if (rlBox && ls.active_policy) {
+          const p = ls.active_policy;
+          rlBox.innerHTML = `<li>Tone: <strong>${p.tone}</strong> &middot; Length: <strong>${p.length}</strong><br><span class="muted">Feedback: ${ls.feedback_count || 0} &middot; Avg Reward: ${ls.avg_reward || 0}</span></li>`;
+        }
+        if (slangEl) {
+          slangEl.innerHTML = "";
+          if (!ls.slang || !ls.slang.length) {
+            slangEl.innerHTML = '<li class="muted">No slang learned yet. Add one above or say "when I say X I mean Y".</li>';
+          } else {
+            ls.slang.slice(0, 15).forEach((s) => {
+              const li = document.createElement("li");
+              li.textContent = `"${s.phrase}" → ${s.meaning}`;
+              slangEl.appendChild(li);
+            });
+          }
+        }
+      }
     } catch {}
+  }
+
+  const slangForm = $("slangForm");
+  if (slangForm) {
+    slangForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const phrase = ($("slangPhraseInput").value || "").trim();
+      const meaning = ($("slangMeaningInput").value || "").trim();
+      if (!phrase || !meaning) return;
+      try {
+        const res = await fetch("/api/learning/slang", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ phrase, meaning, context: "user_taught" }),
+        });
+        if (res.ok) {
+          $("slangPhraseInput").value = "";
+          $("slangMeaningInput").value = "";
+          showToast(`Learned slang: "${phrase}"`);
+          refreshVault();
+        }
+      } catch {
+        showToast("Failed to save slang.");
+      }
+    });
   }
   window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
   window.addEventListener("keydown", unlockAudio, { once: true, passive: true });
@@ -431,7 +598,7 @@
           refreshVault();
         } else if (msg.type === "reply_text") {
           const replyText = msg.text || "Done.";
-          appendMessage("assistant", replyText);
+          appendMessage("assistant", replyText, "", msg.client_actions || []);
           setState("speaking", "SYNTHESIZING VOICE...");
           refreshHealth();
           refreshVault();
@@ -474,7 +641,7 @@
       });
       const data = await res.json();
       const replyText = data.reply || "Done.";
-      appendMessage("assistant", replyText);
+      appendMessage("assistant", replyText, "", data.client_actions || []);
       playBase64Audio(data.audio_base64, replyText);
       refreshHealth();
       refreshVault();
@@ -505,7 +672,53 @@
         if (httpsEl) httpsEl.textContent = net.public_https_url || "No HTTPS tunnel active (run scripts/start_phone_tunnel.ps1)";
         if (lanEl) lanEl.textContent = net.lan_url ? `Same Wi-Fi: ${net.lan_url}` : "";
       }
+      if (lRes && lRes.ok) {
+        const ls = await lRes.json();
+        const rlBox = $("rlPolicyBox");
+        const slangEl = $("slangList");
+        if (rlBox && ls.active_policy) {
+          const p = ls.active_policy;
+          rlBox.innerHTML = `<li>Tone: <strong>${p.tone}</strong> &middot; Length: <strong>${p.length}</strong><br><span class="muted">Feedback: ${ls.feedback_count || 0} &middot; Avg Reward: ${ls.avg_reward || 0}</span></li>`;
+        }
+        if (slangEl) {
+          slangEl.innerHTML = "";
+          if (!ls.slang || !ls.slang.length) {
+            slangEl.innerHTML = '<li class="muted">No slang learned yet. Add one above or say "when I say X I mean Y".</li>';
+          } else {
+            ls.slang.slice(0, 15).forEach((s) => {
+              const li = document.createElement("li");
+              li.textContent = `"${s.phrase}" → ${s.meaning}`;
+              slangEl.appendChild(li);
+            });
+          }
+        }
+      }
     } catch {}
+  }
+
+  const slangForm = $("slangForm");
+  if (slangForm) {
+    slangForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const phrase = ($("slangPhraseInput").value || "").trim();
+      const meaning = ($("slangMeaningInput").value || "").trim();
+      if (!phrase || !meaning) return;
+      try {
+        const res = await fetch("/api/learning/slang", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ phrase, meaning, context: "user_taught" }),
+        });
+        if (res.ok) {
+          $("slangPhraseInput").value = "";
+          $("slangMeaningInput").value = "";
+          showToast(`Learned slang: "${phrase}"`);
+          refreshVault();
+        }
+      } catch {
+        showToast("Failed to save slang.");
+      }
+    });
   }
 
   function closeSetupModal() {

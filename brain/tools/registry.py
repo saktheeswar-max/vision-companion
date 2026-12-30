@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import re
+import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from brain.memory.drive_sync import GoogleDriveVault
+from brain.memory.learning import LearningEngine
 from brain.memory.store import MemoryStore
 from brain.tools.node_bridge import NodeBridge
-
+from brain.tools.web_search import web_read_page as _web_read_page
+from brain.tools.web_search import web_search as _web_search
 
 ToolFunc = Callable[..., Awaitable[Dict[str, Any]]]
 
@@ -18,10 +22,12 @@ class ToolRegistry:
         memory: MemoryStore,
         drive: GoogleDriveVault,
         node_bridge: NodeBridge,
+        learning: Optional[LearningEngine] = None,
     ) -> None:
         self.memory = memory
         self.drive = drive
         self.nodes = node_bridge
+        self.learning = learning
         self._tools: Dict[str, tuple[ToolFunc, str, str]] = {}
         self._register_defaults()
 
@@ -125,6 +131,26 @@ class ToolRegistry:
             "safe",
             "Open an http:// or https:// URL in the laptop's default browser.",
         )
+        # Web Search (24/7 cloud-capable)
+        self._register("web_search", self.web_search, "safe", "Search the live web for current answers and links.")
+        self._register("web_read_page", self.web_read_page, "safe", "Read readable text content from a web page URL.")
+        # Learning & Macros
+        self._register("learn_slang", self.learn_slang, "safe", "Learn a user slang phrase, nickname, or abbreviation permanently.")
+        self._register("save_task_macro", self.save_task_macro, "safe", "Save a reusable multi-step task workflow macro.")
+        # Browser, WhatsApp Web & GUI Agent (laptop)
+        self._register("browser_open", self.browser_open, "safe", "Open a URL inside VISION's persistent Chrome/Edge browser.")
+        self._register("browser_search", self.browser_search, "safe", "Open Google search in VISION's persistent browser.")
+        self._register("browser_click", self.browser_click, "safe", "Click a button, link, or text on the active browser page.")
+        self._register("browser_type", self.browser_type, "safe", "Type text into an input field on the active browser page.")
+        self._register("browser_read_page", self.browser_read_page, "safe", "Read visible text from the active browser tab.")
+        self._register("whatsapp_send", self.whatsapp_send, "confirm_required", "Open WhatsApp Web, draft a message to a contact, and send only when confirmed=True.")
+        self._register("gui_type_text", self.gui_type_text, "safe", "Type text into the currently focused Windows app.")
+        self._register("gui_hotkey", self.gui_hotkey, "safe", "Press a safe Windows keyboard shortcut.")
+        self._register("gui_screen_info", self.gui_screen_info, "safe", "Get screen size and active Windows app title.")
+        # Phone actions (Samsung S23 Ultra PWA action card + native APK bridge)
+        self._register("phone_call", self.phone_call, "confirm_required", "Place or prepare a phone call to a contact name or number.")
+        self._register("phone_whatsapp", self.phone_whatsapp, "safe", "Open WhatsApp chat on Samsung S23 Ultra with a pre-filled message.")
+        self._register("phone_open_app", self.phone_open_app, "safe", "Launch an Android app on the Samsung S23 Ultra.")
         self._register(
             "laptop_run_command",
             self.laptop_run_command,
@@ -228,6 +254,144 @@ class ToolRegistry:
 
     async def laptop_open_url(self, url: str) -> Dict[str, Any]:
         return await self.nodes.send_command("laptop", "open_url", {"url": url})
+
+    # ---- 24/7 Web Search Tools ----
+    async def web_search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
+        return _web_search(query=query, max_results=max_results)
+
+    async def web_read_page(self, url: str, max_chars: int = 6000) -> Dict[str, Any]:
+        return _web_read_page(url=url, max_chars=max_chars)
+
+    # ---- RL / Slang / Macros ----
+    async def learn_slang(self, phrase: str, meaning: str, context: str = "general") -> Dict[str, Any]:
+        if not self.learning:
+            return {"ok": False, "message": "Learning engine not initialized."}
+        return self.learning.learn_slang(phrase=phrase, meaning=meaning, context=context)
+
+    async def save_task_macro(self, trigger_phrase: str, steps: List[str]) -> Dict[str, Any]:
+        if not self.learning:
+            return {"ok": False, "message": "Learning engine not initialized."}
+        return self.learning.save_macro(trigger_phrase=trigger_phrase, steps=steps)
+
+    # ---- Laptop Browser / WhatsApp Web / GUI Tools ----
+    async def browser_open(self, url: str) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "browser_open", {"url": url}, timeout=45.0)
+
+    async def browser_search(self, query: str) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "browser_search", {"query": query}, timeout=45.0)
+
+    async def browser_click(self, target: str) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "browser_click", {"target": target}, timeout=45.0)
+
+    async def browser_type(self, target: str, text: str, press_enter: bool = False) -> Dict[str, Any]:
+        return await self.nodes.send_command(
+            "laptop",
+            "browser_type",
+            {"target": target, "text": text, "press_enter": press_enter},
+            timeout=45.0,
+        )
+
+    async def browser_read_page(self, max_chars: int = 5000) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "browser_read_page", {"max_chars": max_chars}, timeout=30.0)
+
+    async def whatsapp_send(self, contact: str, message: str, confirmed: bool = False) -> Dict[str, Any]:
+        if not self.nodes.is_online("laptop"):
+            # Fall back to S23 Ultra WhatsApp deep link when laptop is off
+            return await self.phone_whatsapp(contact, message)
+        return await self.nodes.send_command(
+            "laptop",
+            "whatsapp_send",
+            {"contact": contact, "message": message, "confirmed": confirmed},
+            timeout=55.0,
+        )
+
+    async def gui_type_text(self, text: str, press_enter: bool = False) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "gui_type_text", {"text": text, "press_enter": press_enter})
+
+    async def gui_hotkey(self, keys: List[str]) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "gui_hotkey", {"keys": keys})
+
+    async def gui_screen_info(self) -> Dict[str, Any]:
+        return await self.nodes.send_command("laptop", "gui_screen_info", {})
+
+    # ---- Phone Helpers & Actions (Samsung S23 Ultra) ----
+    def _resolve_phone_number(self, target: str) -> Optional[str]:
+        raw = target.strip()
+        digits = re.sub(r"[^\d+]", "", raw)
+        if len(re.sub(r"\D", "", digits)) >= 7:
+            return digits
+
+        low = raw.lower()
+        # Check saved facts first
+        for f in self.memory.list_facts(limit=100):
+            if low in f["key"].lower() or low in f["value"].lower():
+                match = re.search(r"(\+?\d[\d\s-]{6,15}\d)", f["value"])
+                if match:
+                    return re.sub(r"[^\d+]", "", match.group(1))
+        # Check slang/nickname lexicon
+        if self.learning:
+            for s in self.learning.list_slang(limit=60):
+                if low == s["phrase"].lower() or low in s["phrase"].lower():
+                    match = re.search(r"(\+?\d[\d\s-]{6,15}\d)", s["meaning"])
+                    if match:
+                        return re.sub(r"[^\d+]", "", match.group(1))
+        return None
+
+    async def phone_call(self, target: str, confirmed: bool = False) -> Dict[str, Any]:
+        number = self._resolve_phone_number(target)
+        if not number:
+            return {
+                "ok": False,
+                "message": (
+                    f"I don't have a phone number saved for '{target}' yet. "
+                    f"Tell me 'remember {target} phone number is +91...' and I'll save it permanently."
+                ),
+            }
+        action_card = {"type": "call", "label": f"Call {target} ({number})", "href": f"tel:{number}"}
+        if self.nodes.is_online("phone") and confirmed:
+            res = await self.nodes.send_command("phone", "call_phone", {"number": number, "name": target})
+            res["client_action"] = action_card
+            return res
+        return {
+            "ok": True,
+            "number": number,
+            "target": target,
+            "requires_confirmation": not confirmed,
+            "client_action": action_card,
+            "message": f"Ready to call {target} at {number}. Tap the Call button on your phone or confirm to dial.",
+        }
+
+    async def phone_whatsapp(self, target: str, message: str = "") -> Dict[str, Any]:
+        number = self._resolve_phone_number(target)
+        clean_num = re.sub(r"\D", "", number) if number else ""
+        encoded_msg = urllib.parse.quote(message.strip()) if message else ""
+        href = (
+            f"https://wa.me/{clean_num}?text={encoded_msg}"
+            if clean_num
+            else f"https://wa.me/?text={encoded_msg}"
+        )
+        action_card = {"type": "whatsapp", "label": f"WhatsApp {target}", "href": href}
+        if self.nodes.is_online("phone"):
+            await self.nodes.send_command("phone", "open_whatsapp", {"number": clean_num, "message": message, "href": href})
+        return {
+            "ok": True,
+            "target": target,
+            "client_action": action_card,
+            "message": (
+                f"Prepared WhatsApp message for {target}: \"{message}\"."
+                if message
+                else f"Opened WhatsApp shortcut for {target}."
+            ),
+        }
+
+    async def phone_open_app(self, app_name: str) -> Dict[str, Any]:
+        if not self.nodes.is_online("phone"):
+            return {
+                "ok": False,
+                "offline": True,
+                "message": "Native S23 Ultra app bridge isn't connected right now. Install the APK from GitHub Actions for direct phone app launching.",
+            }
+        return await self.nodes.send_command("phone", "open_app", {"app_name": app_name})
 
     async def laptop_run_command(self, command: str, confirmed: bool = False) -> Dict[str, Any]:
         if not confirmed:

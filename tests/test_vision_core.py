@@ -277,6 +277,99 @@ def test_extended_laptop_control_and_network_info(tmp_path: Path) -> None:
     assert net.json()["public_https_url"] == "https://demo-vision.trycloudflare.com"
 
 
+def test_learning_engine_slang_rl_and_macros(tmp_path: Path) -> None:
+    from brain.memory.learning import LearningEngine
+
+    store = MemoryStore(tmp_path / "learn.db")
+    try:
+        le = LearningEngine(store)
+        assert le.get_active_policy()["tone"] == "balanced_stark"
+
+        # Implicit slang learning
+        evs = le.observe_user_message("When I say macha I mean my close friend")
+        assert any(e["event"] == "slang_learned" for e in evs)
+        assert le.list_slang()[0]["phrase"] == "macha"
+
+        # Implicit RL style update -> casual_slang & ultra_brief
+        le.observe_user_message("talk casual bro style")
+        le.observe_user_message("too long, keep it short")
+        policy = le.get_active_policy()
+        assert policy["tone"] == "casual_slang"
+        assert policy["length"] == "ultra_brief"
+
+        # Explicit positive reward & macro tracking
+        fb = le.record_feedback("hey", "yo", 1.0)
+        assert fb["ok"] is True
+        le.save_macro("morning", ["check battery", "list reminders"])
+        assert le.record_macro_outcome("morning", True) is True
+        assert le.list_macros()[0]["success_count"] == 2
+
+        ctx = le.build_prompt_context("hey macha")
+        assert "macha" in ctx
+        assert "casual_slang" in ctx
+        assert "morning" in ctx
+    finally:
+        store.close()
+
+
+def test_web_search_parser_and_phone_actions_api(tmp_path: Path) -> None:
+    from brain.tools.web_search import _parse_ddg_html
+    from laptop_agent.tools.browser_agent import _is_blocked_target
+
+    sample_html = """
+    <div class="result">
+      <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fai">Example AI</a>
+      <div class="result__snippet">Fast personal companion docs.</div>
+    </div>
+    """
+    parsed = _parse_ddg_html(sample_html, max_results=5)
+    assert len(parsed) == 1
+    assert parsed[0]["url"] == "https://example.com/ai"
+    assert "companion" in parsed[0]["snippet"]
+
+    # Security guardrail refuses CAPTCHA / security key bypass clicks
+    assert _is_blocked_target("Verify you are human") is True
+    assert _is_blocked_target("Submit security key") is True
+    assert _is_blocked_target("Send message") is False
+
+    # Learning API + phone contact resolution
+    cfg = Settings(
+        gemini_api_key="",
+        vision_auth_token="",
+        vision_data_dir=str(tmp_path / "data"),
+        vision_models_dir=str(tmp_path / "models"),
+        google_drive_credentials_file=str(tmp_path / "missing.json"),
+        google_drive_token_file=str(tmp_path / "missing_tok.json"),
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    r_slang = client.post("/api/learning/slang", json={"phrase": "da", "meaning": "friendly casual suffix"})
+    assert r_slang.status_code == 200
+    assert r_slang.json()["ok"] is True
+
+    r_fb = client.post("/api/learning/feedback", json={"user_msg": "hi", "assistant_reply": "yo", "reward": 1.0})
+    assert r_fb.status_code == 200
+    assert r_fb.json()["ok"] is True
+
+    r_sum = client.get("/api/learning/summary")
+    assert r_sum.status_code == 200
+    assert r_sum.json()["feedback_count"] == 1
+    assert len(r_sum.json()["slang"]) == 1
+
+    # Save contact number and confirm phone_call resolves it cleanly into tel: action card
+    app.state.memory.upsert_fact("contacts", "Arun phone number", "+919876543210")
+    import asyncio
+    call_res = asyncio.run(app.state.tools.phone_call("Arun", confirmed=False))
+    assert call_res["ok"] is True
+    assert call_res["client_action"]["href"] == "tel:+919876543210"
+    assert call_res["requires_confirmation"] is True
+
+    wa_res = asyncio.run(app.state.tools.phone_whatsapp("Arun", "Hey macha"))
+    assert wa_res["ok"] is True
+    assert "wa.me/919876543210" in wa_res["client_action"]["href"]
+
+
 def test_stark_hud_window_offscreen() -> None:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PySide6.QtWidgets import QApplication

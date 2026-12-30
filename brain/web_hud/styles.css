@@ -557,6 +557,56 @@ body.speaking-focus .focus-blur-scrim {
   color: var(--text);
 }
 
+.msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.action-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: #061220;
+  background: linear-gradient(120deg, #ffcb57, #38e2ff);
+  box-shadow: 0 4px 14px rgba(56, 226, 255, 0.28);
+}
+
+.msg-feedback {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+  align-items: center;
+}
+
+.fb-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(214, 236, 255, 0.82);
+  border-radius: 8px;
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.fb-btn:hover {
+  background: rgba(56, 226, 255, 0.16);
+  border-color: rgba(56, 226, 255, 0.4);
+}
+
+.fb-btn.active {
+  background: rgba(52, 245, 168, 0.18);
+  border-color: rgba(52, 245, 168, 0.5);
+  color: #c8ffea;
+}
+
 /* Command Dock */
 .command-dock {
   width: min(760px, 100%);

@@ -305,6 +305,50 @@ def dispatch_node_command(action: str, params: Dict[str, Any]) -> Dict[str, Any]
         return get_running_apps(limit=int(params.get("limit", 20)))
     if action == "open_url":
         return open_url(url=str(params.get("url", "")))
+    if action == "browser_open":
+        from laptop_agent.tools.browser_agent import browser_open
+
+        return browser_open(url=str(params.get("url", "")))
+    if action == "browser_search":
+        from laptop_agent.tools.browser_agent import browser_search
+
+        return browser_search(query=str(params.get("query", "")))
+    if action == "browser_click":
+        from laptop_agent.tools.browser_agent import browser_click
+
+        return browser_click(target=str(params.get("target", "")))
+    if action == "browser_type":
+        from laptop_agent.tools.browser_agent import browser_type
+
+        return browser_type(
+            target=str(params.get("target", "")),
+            text=str(params.get("text", "")),
+            press_enter=bool(params.get("press_enter", False)),
+        )
+    if action == "browser_read_page":
+        from laptop_agent.tools.browser_agent import browser_read_page
+
+        return browser_read_page(max_chars=int(params.get("max_chars", 5000)))
+    if action == "whatsapp_send":
+        from laptop_agent.tools.browser_agent import whatsapp_send
+
+        return whatsapp_send(
+            contact=str(params.get("contact", "")),
+            message=str(params.get("message", "")),
+            confirmed=bool(params.get("confirmed", False)),
+        )
+    if action == "gui_type_text":
+        from laptop_agent.tools.gui_agent import gui_type_text
+
+        return gui_type_text(text=str(params.get("text", "")), press_enter=bool(params.get("press_enter", False)))
+    if action == "gui_hotkey":
+        from laptop_agent.tools.gui_agent import gui_hotkey
+
+        return gui_hotkey(keys=list(params.get("keys") or []))
+    if action == "gui_screen_info":
+        from laptop_agent.tools.gui_agent import gui_screen_info
+
+        return gui_screen_info()
     if action == "run_command":
         return run_safe_command(
             command=str(params.get("command", "")),

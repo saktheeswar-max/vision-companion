@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from brain.ai_engine import VisionAI, synthesize_speech_mp3
 from brain.config import Settings, get_settings
 from brain.memory.drive_sync import GoogleDriveVault
+from brain.memory.learning import LearningEngine
 from brain.memory.store import MemoryStore
 from brain.tools.node_bridge import NodeBridge
 from brain.tools.registry import ToolRegistry
@@ -45,6 +46,21 @@ class ConfigUpdateRequest(BaseModel):
     gemini_model: Optional[str] = None
     indexed_project_dirs: Optional[str] = None
     vision_user_name: Optional[str] = None
+
+
+class FeedbackRequest(BaseModel):
+    user_msg: str = ""
+    assistant_reply: str = ""
+    reward: float = 1.0
+    correction: str = ""
+    target_dimension: Optional[str] = None
+    preferred_option: Optional[str] = None
+
+
+class SlangRequest(BaseModel):
+    phrase: str
+    meaning: str
+    context: str = "general"
 
 
 def _mask_secret(value: str) -> str:
@@ -103,14 +119,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     except Exception:
         pass
     node_bridge = NodeBridge()
-    tools = ToolRegistry(memory=memory, drive=drive, node_bridge=node_bridge)
-    ai = VisionAI(settings=cfg, memory=memory, tools=tools)
+    learning = LearningEngine(memory)
+    tools = ToolRegistry(memory=memory, drive=drive, node_bridge=node_bridge, learning=learning)
+    ai = VisionAI(settings=cfg, memory=memory, tools=tools, learning=learning)
 
     client_sockets: Set[WebSocket] = set()
 
-    app = FastAPI(title="VISION Personal Companion Brain", version="1.0.0")
+    app = FastAPI(title="VISION Personal Companion Brain", version="2.0.0")
     app.state.settings = cfg
     app.state.memory = memory
+    app.state.learning = learning
     app.state.drive = drive
     app.state.node_bridge = node_bridge
     app.state.tools = tools
@@ -312,6 +330,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         memory.checkpoint()
         return drive.backup_memory_db(memory.db_path)
 
+    @app.get("/api/learning/summary", dependencies=[Depends(verify_auth)])
+    async def learning_summary() -> Dict[str, Any]:
+        return learning.get_summary()
+
+    @app.post("/api/learning/feedback", dependencies=[Depends(verify_auth)])
+    async def learning_feedback(req: FeedbackRequest) -> Dict[str, Any]:
+        return learning.record_feedback(
+            user_msg=req.user_msg,
+            assistant_reply=req.assistant_reply,
+            reward=req.reward,
+            correction=req.correction,
+            target_dimension=req.target_dimension,
+            preferred_option=req.preferred_option,
+        )
+
+    @app.post("/api/learning/slang", dependencies=[Depends(verify_auth)])
+    async def learning_slang(req: SlangRequest) -> Dict[str, Any]:
+        return learning.learn_slang(phrase=req.phrase, meaning=req.meaning, context=req.context)
+
     @app.websocket("/ws/client")
     async def ws_client(websocket: WebSocket, token: Optional[str] = Query(default=None)) -> None:
         if not _is_token_valid(token):
@@ -348,6 +385,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         "type": "reply_text",
                         "text": res["reply"],
                         "tool_events": res["tool_events"],
+                        "client_actions": res.get("client_actions", []),
+                        "learning_events": res.get("learning_events", []),
                         "laptop_online": node_bridge.is_online("laptop"),
                         "memory_stats": memory.get_stats(),
                     })

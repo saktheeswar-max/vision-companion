@@ -7,6 +7,7 @@ import re
 from typing import Any, Dict, List, Tuple
 
 from brain.config import Settings
+from brain.memory.learning import LearningEngine
 from brain.memory.store import MemoryStore
 from brain.tools.registry import ToolRegistry
 
@@ -49,10 +50,12 @@ class VisionAI:
         settings: Settings,
         memory: MemoryStore,
         tools: ToolRegistry,
+        learning: LearningEngine | None = None,
     ) -> None:
         self.settings = settings
         self.memory = memory
         self.tools = tools
+        self.learning = learning
         self._client: Any = None
         self._client_key: str = ""
 
@@ -124,6 +127,9 @@ class VisionAI:
             lines.append("\n[Relevant Past Conversation Memories]")
             for ep in recalled["episodes"]:
                 lines.append(f"- ({ep['device']}) {ep['role']}: {ep['content'][:220]}")
+
+        if self.learning:
+            lines.append(self.learning.build_prompt_context(user_message))
 
         return "\n".join(lines)
 
@@ -391,6 +397,169 @@ class VisionAI:
                     required=["url"],
                 ),
             ),
+            types.FunctionDeclaration(
+                name="web_search",
+                description="Search the live internet 24/7 for current facts, news, docs, or answers.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "query": types.Schema(type=types.Type.STRING),
+                        "max_results": types.Schema(type=types.Type.INTEGER),
+                    },
+                    required=["query"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="web_read_page",
+                description="Read clean text content from a web page URL.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"url": types.Schema(type=types.Type.STRING)},
+                    required=["url"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="learn_slang",
+                description="Permanently learn user slang, Tanglish, abbreviation, or nickname meaning.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "phrase": types.Schema(type=types.Type.STRING),
+                        "meaning": types.Schema(type=types.Type.STRING),
+                        "context": types.Schema(type=types.Type.STRING),
+                    },
+                    required=["phrase", "meaning"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="save_task_macro",
+                description="Save a reusable multi-step workflow macro learned from the user.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "trigger_phrase": types.Schema(type=types.Type.STRING),
+                        "steps": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=types.Type.STRING)),
+                    },
+                    required=["trigger_phrase", "steps"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="browser_open",
+                description="Open a website in VISION's persistent Chrome/Edge browser on the laptop.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"url": types.Schema(type=types.Type.STRING)},
+                    required=["url"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="browser_search",
+                description="Open a Google search in the laptop's persistent browser.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"query": types.Schema(type=types.Type.STRING)},
+                    required=["query"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="browser_click",
+                description="Click a button, link, or visible text in the active browser tab (never bypasses CAPTCHA/security keys).",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"target": types.Schema(type=types.Type.STRING)},
+                    required=["target"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="browser_type",
+                description="Type text into a form field in the active browser tab.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "target": types.Schema(type=types.Type.STRING),
+                        "text": types.Schema(type=types.Type.STRING),
+                        "press_enter": types.Schema(type=types.Type.BOOLEAN),
+                    },
+                    required=["target", "text"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="browser_read_page",
+                description="Read visible text from the active browser tab.",
+                parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+            ),
+            types.FunctionDeclaration(
+                name="whatsapp_send",
+                description="Open WhatsApp Web on laptop, draft a message to a contact, and send ONLY when confirmed=True.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "contact": types.Schema(type=types.Type.STRING),
+                        "message": types.Schema(type=types.Type.STRING),
+                        "confirmed": types.Schema(type=types.Type.BOOLEAN),
+                    },
+                    required=["contact", "message"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="gui_type_text",
+                description="Type text into the currently focused desktop window on the laptop.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "text": types.Schema(type=types.Type.STRING),
+                        "press_enter": types.Schema(type=types.Type.BOOLEAN),
+                    },
+                    required=["text"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="gui_hotkey",
+                description="Press a keyboard shortcut on the laptop (e.g. ['ctrl', 'l']).",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"keys": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=types.Type.STRING))},
+                    required=["keys"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="gui_screen_info",
+                description="Get active window title and screen dimensions on the laptop.",
+                parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+            ),
+            types.FunctionDeclaration(
+                name="phone_call",
+                description="Prepare or place a phone call on Samsung S23 Ultra to a saved contact or phone number.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "target": types.Schema(type=types.Type.STRING),
+                        "confirmed": types.Schema(type=types.Type.BOOLEAN),
+                    },
+                    required=["target"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="phone_whatsapp",
+                description="Open WhatsApp on Samsung S23 Ultra with a pre-filled message.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "target": types.Schema(type=types.Type.STRING),
+                        "message": types.Schema(type=types.Type.STRING),
+                    },
+                    required=["target"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="phone_open_app",
+                description="Launch an Android app on the Samsung S23 Ultra.",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={"app_name": types.Schema(type=types.Type.STRING)},
+                    required=["app_name"],
+                ),
+            ),
         ]
 
         def _make_config(model_name: str) -> Any:
@@ -478,7 +647,14 @@ class VisionAI:
     ) -> Dict[str, Any]:
         clean = message.strip()
         if not clean:
-            return {"reply": "I'm listening.", "tool_events": [], "audio_base64": None}
+            return {"reply": "I'm listening.", "tool_events": [], "client_actions": [], "audio_base64": None}
+
+        # Implicit RL + slang observation from natural conversation
+        learning_events: List[Dict[str, Any]] = []
+        if self.learning:
+            recent_eps = self.memory.recent_episodes(limit=2)
+            prev_reply = next((e["content"] for e in reversed(recent_eps) if e["role"] == "assistant"), "")
+            learning_events = self.learning.observe_user_message(clean, prev_reply=prev_reply)
 
         if self.gemini_configured:
             try:
@@ -489,6 +665,13 @@ class VisionAI:
                 events = fallback_events
         else:
             reply, events = await self._run_local_fallback(clean, device)
+
+        # Collect any client_action cards (e.g. Call / WhatsApp deep links for S23 Ultra)
+        client_actions: List[Dict[str, Any]] = []
+        for ev in events:
+            res = ev.get("result")
+            if isinstance(res, dict) and isinstance(res.get("client_action"), dict):
+                client_actions.append(res["client_action"])
 
         # Persist conversation turn in long-term episodic memory
         self.memory.add_episode("user", clean, device=device)
@@ -506,6 +689,8 @@ class VisionAI:
         return {
             "reply": reply,
             "tool_events": events,
+            "learning_events": learning_events,
+            "client_actions": client_actions,
             "audio_base64": audio_b64,
             "gemini_used": self.gemini_configured,
         }
