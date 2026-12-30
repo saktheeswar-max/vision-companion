@@ -55,17 +55,65 @@ def is_command_dangerous(command: str) -> bool:
     return any(re.search(pat, lower) for pat in _DANGEROUS_PATTERNS)
 
 
+_LAST_NET: Dict[str, float] = {"ts": 0.0, "sent": 0.0, "recv": 0.0}
+
+
 def get_system_stats() -> Dict[str, Any]:
     mem = psutil.virtual_memory()
+    try:
+        swap_pct = round(psutil.swap_memory().percent, 1)
+    except Exception:
+        swap_pct = 0.0
     batt = psutil.sensors_battery()
+    now = time.time()
+
+    # Live network throughput (bytes/sec)
+    net_up_bps = 0.0
+    net_down_bps = 0.0
+    try:
+        io = psutil.net_io_counters()
+        if _LAST_NET["ts"] > 0.0 and now > _LAST_NET["ts"]:
+            dt = now - _LAST_NET["ts"]
+            net_up_bps = max(0.0, (io.bytes_sent - _LAST_NET["sent"]) / dt)
+            net_down_bps = max(0.0, (io.bytes_recv - _LAST_NET["recv"]) / dt)
+        _LAST_NET["ts"] = now
+        _LAST_NET["sent"] = float(io.bytes_sent)
+        _LAST_NET["recv"] = float(io.bytes_recv)
+    except Exception:
+        pass
+
+    # Disk drives (C:\ and D:\)
+    disks: List[Dict[str, Any]] = []
+    for drv in ("C:\\", "D:\\"):
+        try:
+            du = psutil.disk_usage(drv)
+            disks.append({
+                "drive": drv,
+                "used_gb": round(du.used / (1024 ** 3), 1),
+                "total_gb": round(du.total / (1024 ** 3), 1),
+                "percent": round(du.percent, 1),
+            })
+        except Exception:
+            continue
+
+    try:
+        uptime_sec = round(max(0.0, now - psutil.boot_time()), 0)
+    except Exception:
+        uptime_sec = 0.0
+
     return {
         "ok": True,
         "cpu_percent": round(psutil.cpu_percent(interval=0.15), 1),
         "ram_percent": round(mem.percent, 1),
         "ram_used_gb": round((mem.total - mem.available) / (1024 ** 3), 2),
         "ram_total_gb": round(mem.total / (1024 ** 3), 2),
+        "swap_percent": swap_pct,
         "battery_percent": round(batt.percent, 1) if batt else None,
         "power_plugged": batt.power_plugged if batt else True,
+        "uptime_seconds": uptime_sec,
+        "net_up_bps": round(net_up_bps, 1),
+        "net_down_bps": round(net_down_bps, 1),
+        "disks": disks,
     }
 
 

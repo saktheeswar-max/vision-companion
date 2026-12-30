@@ -370,6 +370,58 @@ def test_web_search_parser_and_phone_actions_api(tmp_path: Path) -> None:
     assert "wa.me/919876543210" in wa_res["client_action"]["href"]
 
 
+def test_online_ml_core_and_extended_telemetry(tmp_path: Path) -> None:
+    from brain.memory.ml_core import OnlineMLCore
+    from laptop_agent.tools.pc_control import get_system_stats
+
+    store = MemoryStore(tmp_path / "ml.db")
+    try:
+        ml = OnlineMLCore(store)
+        p1 = ml.predict_intent("check my laptop cpu ram battery")
+        assert p1["label"] == "system_status"
+        assert p1["confidence"] > 0.2
+
+        # Online weight training updates metrics & accuracy
+        ml.train_online("tell me weather online", "web_search", was_correct=True)
+        ml.record_mistake("call friend", "phone_call", "number missing", "asked user to save contact")
+        corr = ml.learn_from_correction("open mail", "wrong app", "search the web for gmail")
+        assert corr["ok"] is True
+
+        metrics = ml.get_metrics()
+        assert metrics["training_steps"] == 2
+        assert metrics["self_corrections"] == 2
+        assert metrics["mistakes_logged"] == 2
+
+        ctx = ml.build_ml_context("check battery")
+        assert "Online ML Intent Prediction" in ctx
+        assert "ML Self-Correction Memory" in ctx
+    finally:
+        store.close()
+
+    # Check live telemetry schema
+    stats = get_system_stats()
+    assert stats["ok"] is True
+    assert "swap_percent" in stats
+    assert "uptime_seconds" in stats
+    assert "net_up_bps" in stats
+    assert "net_down_bps" in stats
+    assert isinstance(stats["disks"], list)
+
+    # /api/health exposes ml_metrics
+    cfg = Settings(
+        gemini_api_key="",
+        vision_auth_token="",
+        vision_data_dir=str(tmp_path / "data"),
+        vision_models_dir=str(tmp_path / "models"),
+        google_drive_credentials_file=str(tmp_path / "missing.json"),
+        google_drive_token_file=str(tmp_path / "missing_tok.json"),
+    )
+    client = TestClient(create_app(cfg))
+    h = client.get("/api/health").json()
+    assert "ml_metrics" in h
+    assert h["ml_metrics"]["accuracy_pct"] == 100.0
+
+
 def test_stark_hud_window_offscreen() -> None:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PySide6.QtWidgets import QApplication

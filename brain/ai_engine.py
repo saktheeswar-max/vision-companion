@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Tuple
 
 from brain.config import Settings
 from brain.memory.learning import LearningEngine
+from brain.memory.ml_core import TOOL_TO_INTENT, OnlineMLCore
 from brain.memory.store import MemoryStore
 from brain.tools.registry import ToolRegistry
 
@@ -51,11 +52,13 @@ class VisionAI:
         memory: MemoryStore,
         tools: ToolRegistry,
         learning: LearningEngine | None = None,
+        ml_core: OnlineMLCore | None = None,
     ) -> None:
         self.settings = settings
         self.memory = memory
         self.tools = tools
         self.learning = learning
+        self.ml_core = ml_core
         self._client: Any = None
         self._client_key: str = ""
 
@@ -130,6 +133,8 @@ class VisionAI:
 
         if self.learning:
             lines.append(self.learning.build_prompt_context(user_message))
+        if self.ml_core:
+            lines.append(self.ml_core.build_ml_context(user_message))
 
         return "\n".join(lines)
 
@@ -613,15 +618,24 @@ class VisionAI:
                 raise last_exc
             raise RuntimeError("No Gemini model candidates available.")
 
+        pred_intent = self.ml_core.predict_intent(message)["label"] if self.ml_core else "general_chat"
+        observed_intent: str | None = None
         events: List[Dict[str, Any]] = []
         for _ in range(5):
             response = await _generate_with_fallback(contents)
             calls = getattr(response, "function_calls", None) or []
             if not calls:
+                if self.ml_core:
+                    final_label = observed_intent or "general_chat"
+                    self.ml_core.train_online(
+                        message,
+                        final_label,
+                        was_correct=(pred_intent == final_label),
+                    )
                 text = (response.text or "").strip() or f"Done, {self.settings.vision_user_name}."
                 return text, events
 
-            # Execute requested tools and feed results back
+            # Execute requested tools and feed results back (with automatic self-correction hints!)
             if response.candidates and response.candidates[0].content:
                 contents.append(response.candidates[0].content)
             fn_parts = []
@@ -629,10 +643,21 @@ class VisionAI:
                 args = dict(call.args or {})
                 result = await self.tools.execute(call.name, args)
                 events.append({"tool": call.name, "args": args, "result": result})
+                if observed_intent is None and call.name in TOOL_TO_INTENT:
+                    observed_intent = TOOL_TO_INTENT[call.name]
+                resp_payload: Dict[str, Any] = {"result": result}
+                if isinstance(result, dict) and result.get("ok") is False:
+                    err_msg = str(result.get("message", "Tool returned failure"))
+                    if self.ml_core:
+                        self.ml_core.record_mistake(message, call.name, err_msg)
+                    resp_payload["self_correction_hint"] = (
+                        "Tool failed or node offline. Immediately try the best alternative tool "
+                        "(e.g., search_projects, drive_search, web_search, or phone_whatsapp) or clearly advise the user."
+                    )
                 fn_parts.append(
                     types.Part.from_function_response(
                         name=call.name,
-                        response={"result": result},
+                        response=resp_payload,
                     )
                 )
             contents.append(types.Content(role="user", parts=fn_parts))

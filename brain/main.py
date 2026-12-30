@@ -17,6 +17,7 @@ from brain.ai_engine import VisionAI, synthesize_speech_mp3
 from brain.config import Settings, get_settings
 from brain.memory.drive_sync import GoogleDriveVault
 from brain.memory.learning import LearningEngine
+from brain.memory.ml_core import OnlineMLCore
 from brain.memory.store import MemoryStore
 from brain.tools.node_bridge import NodeBridge
 from brain.tools.registry import ToolRegistry
@@ -120,15 +121,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         pass
     node_bridge = NodeBridge()
     learning = LearningEngine(memory)
+    ml_core = OnlineMLCore(memory)
     tools = ToolRegistry(memory=memory, drive=drive, node_bridge=node_bridge, learning=learning)
-    ai = VisionAI(settings=cfg, memory=memory, tools=tools, learning=learning)
+    ai = VisionAI(settings=cfg, memory=memory, tools=tools, learning=learning, ml_core=ml_core)
 
     client_sockets: Set[WebSocket] = set()
 
-    app = FastAPI(title="VISION Personal Companion Brain", version="2.0.0")
+    app = FastAPI(title="VISION Personal Companion Brain", version="3.0.0")
     app.state.settings = cfg
     app.state.memory = memory
     app.state.learning = learning
+    app.state.ml_core = ml_core
     app.state.drive = drive
     app.state.node_bridge = node_bridge
     app.state.tools = tools
@@ -203,6 +206,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "connected_nodes": node_bridge.list_nodes(),
             "laptop_online": node_bridge.is_online("laptop"),
             "memory_stats": memory.get_stats(),
+            "ml_metrics": ml_core.get_metrics(),
         }
 
     def _build_config_status() -> Dict[str, Any]:
@@ -332,11 +336,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/learning/summary", dependencies=[Depends(verify_auth)])
     async def learning_summary() -> Dict[str, Any]:
-        return learning.get_summary()
+        summary = learning.get_summary()
+        summary["ml_metrics"] = ml_core.get_metrics()
+        return summary
 
     @app.post("/api/learning/feedback", dependencies=[Depends(verify_auth)])
     async def learning_feedback(req: FeedbackRequest) -> Dict[str, Any]:
-        return learning.record_feedback(
+        res = learning.record_feedback(
             user_msg=req.user_msg,
             assistant_reply=req.assistant_reply,
             reward=req.reward,
@@ -344,6 +350,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             target_dimension=req.target_dimension,
             preferred_option=req.preferred_option,
         )
+        if req.reward < 0 or req.correction.strip():
+            res["ml_update"] = ml_core.learn_from_correction(
+                user_msg=req.user_msg,
+                wrong_reply=req.assistant_reply,
+                correction=req.correction,
+            )
+        elif req.reward > 0 and req.user_msg.strip():
+            pred = ml_core.predict_intent(req.user_msg)["label"]
+            res["ml_update"] = ml_core.train_online(req.user_msg, pred, was_correct=True)
+        res["ml_metrics"] = ml_core.get_metrics()
+        return res
 
     @app.post("/api/learning/slang", dependencies=[Depends(verify_auth)])
     async def learning_slang(req: SlangRequest) -> Dict[str, Any]:
