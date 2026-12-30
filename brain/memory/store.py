@@ -490,6 +490,15 @@ class MemoryStore:
             "db_path": str(self.db_path),
         }
 
+    def checkpoint(self) -> None:
+        """Flush SQLite WAL frames into the main DB file before cloud backup."""
+        with self._lock:
+            self._conn.commit()
+            try:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            except sqlite3.OperationalError:
+                pass
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()

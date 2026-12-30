@@ -925,6 +925,10 @@
     requestAnimationFrame(renderCore);
   }
 
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
   refreshHealth();
   refreshVault();
   setInterval(refreshHealth, 8000);

@@ -179,6 +179,7 @@ class ToolRegistry:
         return self.drive.read_file_text(file_id)
 
     async def drive_backup_memory(self) -> Dict[str, Any]:
+        self.memory.checkpoint()
         return self.drive.backup_memory_db(self.memory.db_path)
 
     # ---- Laptop Node Tools ----

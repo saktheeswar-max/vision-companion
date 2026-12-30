@@ -309,6 +309,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.post("/api/drive/backup", dependencies=[Depends(verify_auth)])
     async def drive_backup() -> Dict[str, Any]:
+        memory.checkpoint()
         return drive.backup_memory_db(memory.db_path)
 
     @app.websocket("/ws/client")

@@ -132,10 +132,24 @@ def test_brain_api_chat_and_node_bridge(tmp_path: Path) -> None:
     assert hd["name"] == "VISION"
     assert hd["laptop_online"] is False
 
-    # 2. Web HUD served at /
+    # 2. Web HUD & installable PWA assets served at /
     hud_html = client.get("/")
     assert hud_html.status_code == 200
     assert "VISION" in hud_html.text
+
+    manifest = client.get("/manifest.json")
+    assert manifest.status_code == 200
+    mdata = manifest.json()
+    assert len(mdata["icons"]) >= 2
+
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200
+    assert "fetch" in sw.text
+
+    for icon_path in ("/icon-192.png", "/icon-512.png"):
+        icon = client.get(icon_path)
+        assert icon.status_code == 200
+        assert icon.content[:4] == b"\x89PNG"
 
     # 3. Local chat remembers and recalls a fact with zero API key
     r1 = client.post("/api/chat", json={"message": "remember favorite project is VISION Mark VIII", "device": "phone_pwa"})
